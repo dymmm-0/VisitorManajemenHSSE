@@ -1,0 +1,10 @@
+# Kredensial — jangan pernah di-commit
+config.php
+
+# File lokal / hasil build (tidak dipakai untuk menjalankan web)
+cek.php
+visitor-hsse-infinityfree.zip
+.playwright-mcp/
+
+# Data pribadi tamu
+tanda_tangan/*.png

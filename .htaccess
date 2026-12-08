@@ -1,0 +1,11 @@
+# Visitor Management HSSE — halaman HTML/CSS/JS selalu diambil ulang dari server,
+# supaya HP/laptop tidak menampilkan versi lama setelah upload.
+# Dibungkus IfModule: kalau mod_headers tidak ada di hosting, file ini tidak error.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|css|js)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
+# Buka "/" = form check-in, supaya tamu langsung bisa isi. Dashboard tetap index.html.
+DirectoryIndex checkin.html index.html

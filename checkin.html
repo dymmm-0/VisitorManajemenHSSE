@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check-in Visitor — Visitor Management HSSE</title>
+<link rel="stylesheet" href="assets/style.css?v=8">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div>Visitor Management<small data-i18n="brand_sub">Sistem Digital HSSE / Security</small></div>
+  </div>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">☰</button>
+  <nav id="navMenu">
+    <a href="index.html" data-nav="internal" hidden data-i18n="nav_dashboard">Dashboard</a>
+    <a href="checkin.html" class="aktif" data-i18n="nav_checkin">Check-in Visitor</a>
+    <a href="materi.html" data-i18n="nav_materi">Materi Induction</a>
+    <a href="admin.html" data-nav="admin" data-i18n="nav_admin" hidden>Panel Admin</a>
+    <a href="laporan.html" data-nav="admin" data-i18n="nav_laporan" hidden>Laporan</a>
+    <a href="masuk.html" id="navMasuk" data-i18n="nav_masuk">Masuk</a>
+    <a href="#" id="keluar" data-i18n="nav_keluar" hidden>Keluar</a>
+  </nav>
+</header>
+
+<main class="wrap" style="max-width:820px">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="chk_judul">Form Check-in Visitor</h1>
+      <p data-i18n="chk_sub">Diisi tamu sendiri di HP — tanpa login, tanpa instal aplikasi.</p>
+    </div>
+    <div class="aksi"><a class="btn" href="materi.html" data-i18n="nav_materi">Materi Induction</a></div>
+  </div>
+
+  <div id="peringatan"></div>
+
+  <section class="panel" id="panelKunjungan" hidden>
+    <div class="panel-head">
+      <h2 data-i18n="vis_kunjungan">Kunjungan Aktif Anda</h2>
+      <div class="alat"><span class="sub" id="kunjunganStatus"></span></div>
+    </div>
+    <div class="panel-body">
+      <div id="kunjunganInfo"></div>
+      <div class="aksi" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button type="button" class="btn btn-utama" id="btnInduksiVisitor" data-i18n="vis_selesai_ind">Selesaikan Safety Induction</button>
+        <a class="btn" href="materi.html" data-i18n="nav_materi">Materi Induction</a>
+        <button type="button" class="btn btn-merah" id="btnCheckoutVisitor" data-i18n="vis_checkout">Check-out</button>
+      </div>
+      <div class="catatan" data-i18n="vis_catatan">Setelah check-out, tombol tidak dapat dipakai lagi. Status ini sama dengan yang dilihat petugas security.</div>
+    </div>
+  </section>
+
+  <form class="panel" id="form" novalidate>
+    <div class="panel-head"><h2>Data Visitor</h2></div>
+    <div class="panel-body form-grid">
+
+      <div class="field" id="f-nik">
+        <label for="nik">NIK <span class="wajib">*</span></label>
+        <input id="nik" inputmode="numeric" maxlength="16" placeholder="16 digit angka">
+        <span class="petunjuk">16 digit. Dipakai mengenali visitor berulang.</span>
+        <span class="galat">NIK harus 16 digit angka.</span>
+      </div>
+
+      <div class="field" id="f-nama">
+        <label for="nama">Nama Lengkap <span class="wajib">*</span></label>
+        <input id="nama" placeholder="Sesuai identitas">
+        <span class="galat">Nama lengkap wajib diisi.</span>
+      </div>
+
+      <div class="field" id="f-asal">
+        <label for="asal">Asal (Instansi / Fungsi) <span class="wajib">*</span></label>
+        <input id="asal" placeholder="Contoh: PT Mitra Teknik">
+        <span class="galat">Asal instansi/fungsi wajib diisi.</span>
+      </div>
+
+      <div class="field" id="f-keperluan">
+        <label for="keperluan">Keperluan <span class="wajib">*</span></label>
+        <select id="keperluan"><option value="">— Pilih keperluan —</option></select>
+        <span class="petunjuk" id="infoBatas"></span>
+        <span class="galat">Keperluan wajib dipilih.</span>
+      </div>
+
+      <div class="field" id="f-tanggal">
+        <label for="tanggal">Tanggal <span class="wajib">*</span></label>
+        <input type="date" id="tanggal">
+        <span class="petunjuk">Tanggal rencana kunjungan.</span>
+        <span class="galat">Tanggal kunjungan wajib diisi.</span>
+      </div>
+
+      <div class="field" id="f-tambahan" hidden>
+        <label id="labelTambahan" for="tambahan">—</label>
+        <input id="tambahan">
+        <span class="galat" id="galatTambahan">Wajib diisi.</span>
+      </div>
+
+      <div class="field full" id="f-alamat">
+        <label for="alamat">Alamat <span class="wajib">*</span></label>
+        <textarea id="alamat" placeholder="Alamat lengkap sesuai identitas"></textarea>
+        <span class="galat">Alamat wajib diisi.</span>
+      </div>
+
+      <div class="field full" id="f-ttd">
+        <div class="notice" id="noticeLewati" hidden></div>
+        <div id="isiBlokTtd">
+          <label data-i18n="chk_ttd">Tanda Tangan Digital</label>
+          <div class="sign-wrap">
+            <canvas id="ttd"></canvas>
+            <div class="sign-kaki">
+              <span class="petunjuk">Gambar tanda tangan dengan jari, stylus, atau mouse.</span>
+              <button type="button" class="btn btn-kecil" id="hapusTtd">Hapus Tanda Tangan</button>
+            </div>
+          </div>
+          <span class="galat" id="galatTtd">Tanda tangan wajib diisi.</span>
+
+          <div style="margin-top:14px">
+            <label class="cek" id="f-cek1">
+              <input type="checkbox" id="cekAturan">
+              <span><span data-i18n="chk_setuju1">Saya menyetujui pernyataan aturan keselamatan (HSSE) selama berada di area perusahaan.</span> <span class="galat" style="display:none">Wajib dicentang.</span></span>
+            </label>
+            <label class="cek" id="f-cek2">
+              <input type="checkbox" id="cekData">
+              <span><span data-i18n="chk_setuju2">Saya menyetujui penggunaan data pribadi (NIK, alamat, tanda tangan) untuk pencatatan kunjungan.</span> <span class="galat" style="display:none">Wajib dicentang.</span></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-kaki">
+      <span class="kiri">Tanda <span class="wajib">*</span> = wajib diisi</span>
+      <button type="reset" class="btn" id="bersihkan" data-i18n="chk_bersihkan">Bersihkan Form</button>
+      <button type="submit" class="btn btn-utama" id="kirim" data-i18n="chk_kirim">Selesai &amp; Ambil Nomor ID Card</button>
+    </div>
+  </form>
+</main>
+
+<div class="lapisan" id="lapisan" hidden>
+  <div class="modal">
+    <div class="ikon">&#10003;</div>
+    <h2 data-i18n="chk_berhasil">Check-in Berhasil</h2>
+    <p>Visitor berstatus <b>Di dalam</b>. Berikan ID card bernomor dan simpan KTP di slot nomor yang sama.</p>
+    <div class="grup-kartu">
+      <div class="cap">Nomor ID Card Visitor</div>
+      <div class="nomor" id="nomorKartu">00</div>
+      <div class="sub" id="detailKartu"></div>
+    </div>
+    <div class="aksi">
+      <a class="btn" href="materi.html" id="keMateri" data-i18n="chk_buka_materi">Buka materi induction</a>
+      <button type="button" class="btn" id="tutupModal">Check-in Lagi</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/app.js?v=8"></script>
+<script>
+var elNama = document.getElementById('nama');
+var elAsal = document.getElementById('asal');
+var elAlamat = document.getElementById('alamat');
+var elKeperluan = document.getElementById('keperluan');
+var elTanggal = document.getElementById('tanggal');
+var elTambahan = document.getElementById('tambahan');
+var blokTambahan = document.getElementById('f-tambahan');
+var blokTtd = document.getElementById('f-ttd');
+var isiBlokTtd = document.getElementById('isiBlokTtd');
+var noticeLewati = document.getElementById('noticeLewati');
+var tombolKirim = document.getElementById('kirim');
+
+var lewatiTtd = false;
+var VERSI_PERNYATAAN = 'v1';
+var perangkatId = (function () {
+  try {
+    var id = localStorage.getItem('perangkat');
+    if (!id) { id = 'pr' + Math.random().toString(36).slice(2, 10); localStorage.setItem('perangkat', id); }
+    return id;
+  } catch (e) { return 'pr-anon'; }
+})();
+
+var toastTimer;
+function toast(pesan) {
+  var t = document.getElementById('toast');
+  t.textContent = pesan; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+}
+
+function isiSelect(sel, daftar, kosong) {
+  sel.innerHTML = '<option value="">' + kosong + '</option>' +
+    daftar.map(function (o) {
+      var teks = o.nama + (o.fungsi ? ' (' + o.fungsi + ')' : '');
+      return '<option value="' + o.id + '">' + teks + '</option>';
+    }).join('');
+}
+
+function keperluanTerpilih() {
+  var id = Number(elKeperluan.value);
+  return STATE.keperluan.find(function (k) { return Number(k.id) === id; }) || null;
+}
+
+function perbaruiTambahan() {
+  var k = keperluanTerpilih();
+  document.getElementById('infoBatas').textContent = k ? 'Batas waktu kunjungan: ' + durasiTeks(k.batas_menit) + '.' : '';
+  if (!k || !k.field_tambahan) { blokTambahan.hidden = true; elTambahan.value = ''; return; }
+  blokTambahan.hidden = false;
+  var label = document.getElementById('labelTambahan'), galat = document.getElementById('galatTambahan');
+  if (k.field_tambahan === 'kp') {
+    label.innerHTML = 'Tanggal Selesai Kerja Praktik <span class="wajib">*</span>';
+    elTambahan.type = 'date';
+    galat.textContent = 'Tanggal selesai KP wajib diisi (tidak boleh sudah lewat).';
+  } else if (k.field_tambahan === 'pekerjaan') {
+    label.innerHTML = 'Nama Pekerjaan <span class="petunjuk" style="font-weight:400">(opsional)</span>';
+    elTambahan.type = 'text';
+    galat.textContent = '-';
+  } else {
+    label.innerHTML = 'Keterangan Singkat <span class="wajib">*</span>';
+    elTambahan.type = 'text';
+    galat.textContent = 'Keterangan wajib diisi.';
+  }
+  elTambahan.value = '';
+}
+
+/* ---- kanvas tanda tangan (Pointer Events) ---- */
+var canvas = document.getElementById('ttd');
+var ctx = canvas.getContext('2d');
+var adaTanda = false, menggambar = false, jumlahTitik = 0;
+
+function ukuranKanvas() {
+  var dpr = window.devicePixelRatio || 1;
+  var rect = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, rect.width * dpr);
+  canvas.height = Math.max(1, rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1f2937';
+}
+ukuranKanvas();
+
+function titik(e) {
+  var r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+canvas.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  menggambar = true; adaTanda = true;
+  var t = titik(e);
+  ctx.beginPath(); ctx.moveTo(t.x, t.y);
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!menggambar) return;
+  e.preventDefault();
+  var t = titik(e);
+  ctx.lineTo(t.x, t.y); ctx.stroke();
+  jumlahTitik++;
+});
+canvas.addEventListener('pointerup', function () { menggambar = false; });
+canvas.addEventListener('pointercancel', function () { menggambar = false; });
+
+function kosongkanTtd() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  adaTanda = false; jumlahTitik = 0;
+  blokTtd.classList.remove('salah');
+  document.getElementById('galatTtd').style.display = 'none';
+}
+document.getElementById('hapusTtd').addEventListener('click', kosongkanTtd);
+
+/* ---- pengenalan visitor berulang lewat NIK ---- */
+async function periksaNik() {
+  var nik = document.getElementById('nik').value.trim();
+  lewatiTtd = false;
+  noticeLewati.hidden = true;
+  isiBlokTtd.hidden = false;
+  if (!/^\d{16}$/.test(nik)) return;
+
+  var h;
+  try { h = await apiCekNik(nik); }
+  catch (e) { return; }
+  if (h.blacklist) {
+    noticeLewati.hidden = false;
+    noticeLewati.innerHTML = '<b>Perhatian.</b> NIK ini tidak dapat diproses. Silakan hubungi petugas security.';
+    return;
+  }
+  if (!h.dikenal) return;
+
+  var v = h.visitor;
+  elNama.value = v.nama;
+  elAsal.value = v.asal;
+  elAlamat.value = v.alamat;
+  elKeperluan.value = v.keperluan_id;
+  perbaruiTambahan();
+  if (v.keperluan_detail) elTambahan.value = v.keperluan_detail;
+
+  lewatiTtd = !!h.lewati_tanda_tangan;
+  noticeLewati.hidden = false;
+  noticeLewati.innerHTML = '<b>Visitor dikenali</b> (kunjungan ke-' + h.kunjungan_ke + '). Data terisi otomatis.' +
+    (lewatiTtd
+      ? ' Induction masih berlaku (' + (h.induction_status === 'Berlaku s.d.' && h.induction_sampai ? 's.d. ' + tanggal(h.induction_sampai) : h.induction_status) +
+        ') — tanda tangan dan persetujuan tidak diulang.'
+      : ' Induction akan diulang.');
+  isiBlokTtd.hidden = lewatiTtd;
+  if (lewatiTtd) kosongkanTtd();
+}
+
+document.getElementById('nik').addEventListener('input', function (e) {
+  e.target.value = e.target.value.replace(/\D/g, '');
+});
+document.getElementById('nik').addEventListener('blur', periksaNik);
+elKeperluan.addEventListener('change', perbaruiTambahan);
+
+/* ---- validasi & submit ---- */
+var form = document.getElementById('form');
+form.addEventListener('input', function (e) {
+  var f = e.target.closest('.field');
+  if (f) f.classList.remove('salah');
+  var ck = e.target.closest('.cek');
+  if (e.target.type === 'checkbox' && ck) {
+    var g = ck.querySelector('.galat');
+    if (g) g.style.display = 'none';
+  }
+});
+
+form.addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var salah = [];
+  function cek(field, kondisi) {
+    document.getElementById(field).classList.toggle('salah', !kondisi);
+    if (!kondisi) salah.push(field);
+  }
+  var nik = document.getElementById('nik').value.trim();
+  var k = keperluanTerpilih();
+
+  cek('f-nik', /^\d{16}$/.test(nik));
+  cek('f-nama', elNama.value.trim() !== '');
+  cek('f-asal', elAsal.value.trim() !== '');
+  cek('f-alamat', elAlamat.value.trim() !== '');
+  cek('f-keperluan', !!k);
+  cek('f-tanggal', elTanggal.value !== '');
+
+  if (k && k.field_tambahan) {
+    var val = elTambahan.value.trim();
+    if (k.field_tambahan === 'kp') {
+      var tgl = val ? new Date(val) : null;
+      cek('f-tambahan', !!tgl && !isNaN(tgl) && tgl >= new Date(new Date().toDateString()));
+    } else if (k.field_tambahan === 'keterangan') {
+      cek('f-tambahan', val !== '');
+    }
+  }
+
+  if (!lewatiTtd) {
+    cek('f-ttd', adaTanda && jumlahTitik >= 5);
+    ['cekAturan', 'cekData'].forEach(function (id) {
+      var el = document.getElementById(id);
+      var g = el.closest('.cek') && el.closest('.cek').querySelector('.galat');
+      if (g) g.style.display = el.checked ? 'none' : 'inline';
+      if (!el.checked) salah.push(id);
+    });
+  }
+
+  if (salah.length) {
+    document.getElementById(salah[0]).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('Form belum lengkap. Periksa ' + salah.length + ' bagian yang ditandai.');
+    return;
+  }
+
+  tombolKirim.disabled = true;
+  try {
+    var kirim = {
+      nik: nik,
+      nama: elNama.value.trim(),
+      asal: elAsal.value.trim(),
+      alamat: elAlamat.value.trim(),
+      keperluan_id: k.id,
+      keperluan_detail: (k.field_tambahan ? elTambahan.value.trim() : ''),
+      tanggal: elTanggal.value,
+      versi_pernyataan: VERSI_PERNYATAAN,
+      perangkat_id: perangkatId
+    };
+    if (!lewatiTtd) kirim.tanda_tangan = canvas.toDataURL('image/png');
+
+    var h = await apiCheckin(kirim);
+    var v = h.visitor;
+    simpanIdKunjungan(v.id);
+    document.getElementById('nomorKartu').textContent = v.id_card;
+    document.getElementById('detailKartu').innerHTML =
+      v.nama + ' · ' + v.keperluan +
+      '<br>Batas waktu ' + durasiTeks(v.batas_menit) + ' · Notifikasi dikirim ke security';
+    document.getElementById('lapisan').hidden = false;
+    toast('Check-in berhasil: ' + v.nama + '. Notifikasi dikirim ke security.');
+    await muatOpsi(v.id);
+    renderKunjungan();
+    perbaruiPeringatan();
+  } catch (err) {
+    toast(err.message);
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Check-in gagal.</b> ' + err.message + '</div>';
+    await muatOpsi(idKunjunganTersimpan()).catch(function () {});
+    perbaruiPeringatan();
+  } finally {
+    tombolKirim.disabled = false;
+  }
+});
+
+/* ---- modal & reset ---- */
+function tanggalHariIni() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function resetForm() {
+  form.reset();
+  elTanggal.value = tanggalHariIni();
+  kosongkanTtd();
+  lewatiTtd = false;
+  noticeLewati.hidden = true;
+  isiBlokTtd.hidden = false;
+  document.querySelectorAll('.field.salah').forEach(function (f) { f.classList.remove('salah'); });
+  document.querySelectorAll('.cek .galat').forEach(function (g) { g.style.display = 'none'; });
+  perbaruiTambahan();
+}
+document.getElementById('tutupModal').addEventListener('click', function () {
+  document.getElementById('lapisan').hidden = true;
+  resetForm();
+});
+document.getElementById('bersihkan').addEventListener('click', function () { setTimeout(resetForm, 0); });
+
+function perbaruiPeringatan() {
+  if (STATE.kartuTersedia === 0) {
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Kartu habis.</b> Tidak ada nomor ID card tersedia. Hubungi security.</div>';
+  } else if (!document.querySelector('#peringatan .bahaya')) {
+    document.getElementById('peringatan').innerHTML = '';
+  }
+}
+
+/* ---- kunjungan aktif tamu (check-out & induction mandiri, sinkron dengan dashboard) ---- */
+var panelKunjungan = document.getElementById('panelKunjungan');
+var btnCheckoutVisitor = document.getElementById('btnCheckoutVisitor');
+var btnInduksiVisitor = document.getElementById('btnInduksiVisitor');
+
+function idKunjunganTersimpan() {
+  try { return localStorage.getItem('kunjungan') || ''; } catch (e) { return ''; }
+}
+function simpanIdKunjungan(id) {
+  try { if (id) localStorage.setItem('kunjungan', id); else localStorage.removeItem('kunjungan'); } catch (e) {}
+}
+
+function renderKunjungan() {
+  var k = STATE.kunjungan;
+  panelKunjungan.hidden = !k;
+  if (!k) return;
+  var selesaiInd = k.induction_status === 'Selesai' || k.induction_status === 'Berlaku s.d.';
+  document.getElementById('kunjunganStatus').textContent = k.jam_keluar ? T('vis_checked_out') : T('vis_di_dalam');
+  document.getElementById('kunjunganInfo').innerHTML =
+    '<div class="grup-kartu"><div class="cap">Nomor ID Card</div>' +
+    '<div class="nomor">' + k.card + '</div>' +
+    '<div class="sub">' + k.nama + ' · ' + k.keperluan + '</div></div>' +
+    '<div class="sub" style="margin-top:8px">Masuk ' + jam(k.jam_masuk) + ' · Durasi ' + durasiTeks(menit(k)) +
+    ' · Status induction: ' + (k.induction_status || 'Belum') + '</div>';
+  btnInduksiVisitor.hidden = selesaiInd;
+  btnCheckoutVisitor.hidden = !!k.jam_keluar;
+}
+
+/* hanya menyegarkan kunjungan, tidak menyentuh pilihan di form */
+async function segarkanKunjungan() {
+  var id = idKunjunganTersimpan();
+  if (!id) { STATE.kunjungan = null; renderKunjungan(); return; }
+  try {
+    var d = await apiOpsi(id);
+    if (!d.kunjungan) simpanIdKunjungan('');
+    STATE.kunjungan = d.kunjungan || null;
+    renderKunjungan();
+  } catch (e) {}
+}
+
+btnCheckoutVisitor.addEventListener('click', async function () {
+  btnCheckoutVisitor.disabled = true;
+  try {
+    var h = await apiCheckout(STATE.kunjungan.id);
+    STATE.kunjungan = h.visitor;
+    simpanIdKunjungan('');
+    renderKunjungan();
+    toast('Check-out berhasil: ' + h.visitor.nama + '. Status: Checked Out.');
+  } catch (err) {
+    btnCheckoutVisitor.disabled = false;
+    toast(err.message);
+    segarkanKunjungan();
+  }
+});
+
+btnInduksiVisitor.addEventListener('click', async function () {
+  btnInduksiVisitor.disabled = true;
+  try {
+    var h = await apiInduction(STATE.kunjungan.id, '');
+    STATE.kunjungan = h.visitor;
+    renderKunjungan();
+    toast('Safety induction selesai. Status sudah terkirim ke petugas.');
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btnInduksiVisitor.disabled = false;
+  }
+});
+
+/* ---- mulai ---- */
+(async function () {
+  pasangPreferensi();
+  perbaruiTambahan();
+  try {
+    await muatOpsi(idKunjunganTersimpan());
+    isiSelect(elKeperluan, STATE.keperluan, '— Pilih keperluan —');
+    elTanggal.value = tanggalHariIni();
+    perbaruiTambahan();
+    renderKunjungan();
+    perbaruiPeringatan();
+    /* status check-out dari dashboard ikut terlihat di sini */
+    setInterval(function () {
+      if (panelKunjungan.hidden || (STATE.kunjungan && STATE.kunjungan.jam_keluar)) return;
+      segarkanKunjungan();
+    }, 10000);
+  } catch (e) {
+    tombolKirim.disabled = true;
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Tidak dapat memuat data.</b> ' + e.message + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

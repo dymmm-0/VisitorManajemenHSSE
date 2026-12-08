@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Materi Induction — Visitor Management HSSE</title>
+<link rel="stylesheet" href="assets/style.css?v=8">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div>Visitor Management<small data-i18n="brand_sub">Sistem Digital HSSE / Security</small></div>
+  </div>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">☰</button>
+  <nav id="navMenu">
+    <a href="index.html" data-nav="internal" hidden data-i18n="nav_dashboard">Dashboard</a>
+    <a href="checkin.html" data-i18n="nav_checkin">Check-in Visitor</a>
+    <a href="materi.html" class="aktif" data-i18n="nav_materi">Materi Induction</a>
+    <a href="admin.html" data-nav="admin" data-i18n="nav_admin" hidden>Panel Admin</a>
+    <a href="laporan.html" data-nav="admin" data-i18n="nav_laporan" hidden>Laporan</a>
+    <a href="masuk.html" id="navMasuk" data-i18n="nav_masuk">Masuk</a>
+    <a href="#" id="keluar" data-i18n="nav_keluar" hidden>Keluar</a>
+  </nav>
+</header>
+
+<main class="wrap" style="max-width:820px">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="mat_judul">Materi Safety Induction</h1>
+      <p data-i18n="mat_sub">Materi pendamping. Induction tetap diberikan tatap muka oleh tim safety.</p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-body">
+      <div class="materi-list" id="materi"></div>
+    </div>
+    <div class="catatan">
+      Setelah membaca, konfirmasi induction dilakukan bersama petugas safety. Status <b>Perlu dicek</b>
+      berarti nama petugas yang diisi tidak dikenali dan akan ditindaklanjuti tim safety.
+    </div>
+  </div>
+
+  <div class="aksi" style="display:flex;gap:10px">
+    <a class="btn" href="checkin.html">&larr; Check-in Visitor</a>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/app.js?v=8"></script>
+<script>
+pasangPreferensi();
+
+function render(list) {
+  document.getElementById('materi').innerHTML = list.length ? list.map(function (m) {
+    var isi = m.tipe === 'tautan'
+      ? '<a href="' + m.konten_url + '" target="_blank" rel="noopener">' + m.konten_url + '</a>'
+      : '<p>' + (m.konten || '') + '</p>';
+    return '<div class="materi-item"><h3>' + m.judul + '</h3>' + isi +
+      '<div class="sub">Versi ' + m.versi + ' · ' + m.tipe + '</div></div>';
+  }).join('') : '<div class="kosong">Belum ada materi induction.</div>';
+}
+
+(async function () {
+  try {
+    var h = await apiMateri();
+    render(h.materi);
+  } catch (e) {
+    document.getElementById('materi').innerHTML =
+      '<div class="peringatan bahaya"><b>Tidak dapat memuat materi.</b> ' + e.message + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

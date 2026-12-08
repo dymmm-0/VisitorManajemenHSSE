@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laporan Kunjungan — Visitor Management HSSE</title>
+<link rel="stylesheet" href="assets/style.css?v=8">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div>Visitor Management<small data-i18n="brand_sub">Sistem Digital HSSE / Security</small></div>
+  </div>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">☰</button>
+  <nav id="navMenu">
+    <a href="index.html" data-nav="internal" hidden data-i18n="nav_dashboard">Dashboard</a>
+    <a href="checkin.html" data-i18n="nav_checkin">Check-in Visitor</a>
+    <a href="materi.html" data-i18n="nav_materi">Materi Induction</a>
+    <a href="admin.html" data-nav="admin" data-i18n="nav_admin" hidden>Panel Admin</a>
+    <a href="laporan.html" class="aktif" data-nav="admin" data-i18n="nav_laporan" hidden>Laporan</a>
+    <a href="masuk.html" id="navMasuk" data-i18n="nav_masuk">Masuk</a>
+    <a href="#" id="keluar" data-i18n="nav_keluar" hidden>Keluar</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="lap_judul">Laporan Kunjungan</h1>
+      <p data-i18n="lap_sub">Rekap harian, mingguan, atau bulanan — ekspor ke Excel/CSV atau cetak PDF.</p>
+    </div>
+  </div>
+
+  <div id="peringatan"></div>
+
+  <section class="panel">
+    <div class="panel-body">
+      <div class="alat-kanan" style="margin-left:0">
+        <label class="sub" for="dari">Dari</label>
+        <input type="date" id="dari" style="width:auto">
+        <label class="sub" for="sampai">s.d.</label>
+        <input type="date" id="sampai" style="width:auto">
+        <button class="btn btn-utama" id="muat">Tampilkan</button>
+        <button class="btn" id="csv">Ekspor CSV</button>
+        <button class="btn" id="pdf">Cetak / PDF</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="stat-row" id="rekap"></div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Rincian Kunjungan</h2><div class="alat sub" id="jumlah"></div></div>
+    <div class="tabel-scroll">
+      <table>
+        <thead><tr>
+          <th>Nama</th><th>Asal</th><th>Keperluan</th>
+          <th>Card</th><th>Masuk</th><th>Keluar</th><th>Durasi</th><th>Induction</th>
+        </tr></thead>
+        <tbody id="baris"></tbody>
+      </table>
+    </div>
+    <div id="kosong" class="kosong" hidden>Tidak ada kunjungan pada rentang tanggal ini.</div>
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/app.js?v=8"></script>
+<script>
+var hasil = null;
+
+var toastTimer;
+function toast(p) {
+  var t = document.getElementById('toast');
+  t.textContent = p; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+  });
+}
+function tglLokal(d) {
+  var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return z.toISOString().slice(0, 10);
+}
+
+function render(h) {
+  hasil = h;
+  var r = h.rekap;
+  document.getElementById('rekap').innerHTML = [
+    { label: 'Total kunjungan', angka: r.total },
+    { label: 'Masih di dalam', angka: r.masih_dalam },
+    { label: 'Melebihi batas', angka: r.melebihi, waspada: r.melebihi > 0 },
+    { label: 'Perlu dicek', angka: r.perlu_dicek, waspada: r.perlu_dicek > 0 },
+    { label: 'Check-in ditolak', angka: r.ditolak, waspada: r.ditolak > 0 },
+    { label: 'Rata-rata durasi', angka: durasiTeks(r.rata_menit) }
+  ].map(function (s) {
+    return '<div class="stat"><div class="angka"' + (s.waspada ? ' style="color:var(--merah)"' : '') + '>' + s.angka + '</div>' +
+      '<div class="label">' + s.label + '</div></div>';
+  }).join('');
+
+  document.getElementById('jumlah').textContent = r.total + ' baris · ' + h.dari + ' s.d. ' + h.sampai;
+  document.getElementById('baris').innerHTML = h.baris.map(function (b) {
+    return '<tr>' +
+      '<td>' + esc(b.nama) + '<div class="sub">NIK ' + esc(b.nik) + '</div></td>' +
+      '<td>' + esc(b.asal) + '</td>' +
+      '<td>' + esc(b.keperluan) + '</td>' +
+      '<td>' + esc(b.card) + '</td>' +
+      '<td>' + jam(b.jam_masuk) + '</td>' +
+      '<td>' + (b.jam_keluar ? jam(b.jam_keluar) : '<span class="badge didalam">Di dalam</span>') + '</td>' +
+      '<td>' + durasiTeks(Number(b.durasi_menit)) + '</td>' +
+      '<td><span class="badge ' + kelasInduction(b) + '">' + inductionTeks(b) + '</span></td>' +
+    '</tr>';
+  }).join('');
+  document.getElementById('kosong').hidden = h.baris.length > 0;
+}
+
+async function muat(ekspor) {
+  try {
+    var h = await apiLaporan(document.getElementById('dari').value, document.getElementById('sampai').value, ekspor);
+    render(h);
+    if (ekspor === 'csv') unduhCsv(h);
+  } catch (e) {
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Gagal.</b> ' + esc(e.message) + '</div>';
+  }
+}
+
+function unduhCsv(h) {
+  var kepala = ['Nama', 'NIK', 'Asal', 'Keperluan', 'Card', 'Jam masuk', 'Jam keluar', 'Durasi (menit)', 'Induction'];
+  var isi = [kepala.join(';')];
+  h.baris.forEach(function (b) {
+    isi.push([b.nama, b.nik, b.asal, b.keperluan, b.card,
+      b.jam_masuk, b.jam_keluar || '', b.durasi_menit, b.induction_status]
+      .map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(';'));
+  });
+  var blob = new Blob(['\ufeff' + isi.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'laporan-visitor-' + h.dari + '_' + h.sampai + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('CSV diunduh.');
+}
+
+document.getElementById('muat').onclick = function () { muat(); };
+document.getElementById('csv').onclick = function () { muat('csv'); };
+document.getElementById('pdf').onclick = function () { window.print(); };
+document.addEventListener('preferensi', function () { if (hasil) render(hasil); });
+
+(async function () {
+  pasangPreferensi();
+  var hariIni = tglLokal(new Date());
+  var awalBulan = hariIni.slice(0, 8) + '01';
+  document.getElementById('dari').value = awalBulan;
+  document.getElementById('sampai').value = hariIni;
+  try {
+    var s = await apiSaya();
+    if (!s.masuk) return (window.location.href = 'masuk.html?v=8');
+    if (s.pengguna.peran !== 'admin') return (window.location.href = 'index.html?v=8');
+    await muat();
+  } catch (e) {
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Gagal.</b> ' + esc(e.message) + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

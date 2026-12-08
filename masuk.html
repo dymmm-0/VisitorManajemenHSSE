@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk — Visitor Management HSSE</title>
+<link rel="stylesheet" href="assets/style.css?v=8">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div>Visitor Management<small data-i18n="brand_sub">Sistem Digital HSSE / Security</small></div>
+  </div>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">☰</button>
+  <nav id="navMenu">
+    <a href="index.html" data-nav="internal" hidden data-i18n="nav_dashboard">Dashboard</a>
+    <a href="checkin.html" data-i18n="nav_checkin">Check-in Visitor</a>
+    <a href="materi.html" data-i18n="nav_materi">Materi Induction</a>
+    <a href="admin.html" data-nav="admin" data-i18n="nav_admin" hidden>Panel Admin</a>
+    <a href="laporan.html" data-nav="admin" data-i18n="nav_laporan" hidden>Laporan</a>
+    <a href="masuk.html" id="navMasuk" class="aktif" data-i18n="nav_masuk">Masuk</a>
+    <a href="#" id="keluar" data-i18n="nav_keluar" hidden>Keluar</a>
+  </nav>
+</header>
+
+<main class="wrap" style="max-width:420px">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="masuk_judul">Masuk ke Sistem</h1>
+      <p>Prototipe — gunakan akun demo di bawah.</p>
+    </div>
+  </div>
+
+  <form class="panel" id="form">
+    <div class="panel-head"><h2>Akun</h2></div>
+    <div class="panel-body">
+      <div class="field" style="margin-bottom:12px">
+        <label for="username">Username</label>
+        <input id="username" autocomplete="username" placeholder="admin / security / safety">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label for="kata_sandi">Kata sandi</label>
+        <input id="kata_sandi" type="password" autocomplete="current-password">
+      </div>
+      <button type="submit" class="btn btn-utama lebar-penuh" id="tombol">Masuk</button>
+      <p class="sub" style="margin-top:14px">
+        Demo: <b>admin/admin123</b> · <b>security/security123</b> · <b>safety/safety123</b>
+      </p>
+    </div>
+  </form>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/app.js?v=8"></script>
+<script>
+pasangPreferensi();
+var toastTimer;
+function toast(pesan) {
+  var t = document.getElementById('toast');
+  t.textContent = pesan;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+}
+
+document.getElementById('form').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var tombol = document.getElementById('tombol');
+  tombol.disabled = true;
+  try {
+    var h = await apiMasuk(
+      document.getElementById('username').value.trim(),
+      document.getElementById('kata_sandi').value
+    );
+    window.location.href = h.pengguna.peran === 'admin' ? 'admin.html?v=8' : 'index.html?v=8';
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    tombol.disabled = false;
+  }
+});
+
+/* sudah masuk? langsung ke halaman sesuai peran */
+(async function () {
+  try {
+    var s = await apiSaya();
+    if (s.masuk) window.location.href = s.pengguna.peran === 'admin' ? 'admin.html?v=8' : 'index.html?v=8';
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

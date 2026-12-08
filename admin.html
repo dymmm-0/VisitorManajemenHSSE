@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Admin HSSE — Visitor Management</title>
+<link rel="stylesheet" href="assets/style.css?v=8">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div>Visitor Management<small data-i18n="brand_sub">Sistem Digital HSSE / Security</small></div>
+  </div>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">☰</button>
+  <nav id="navMenu">
+    <a href="index.html" data-nav="internal" hidden data-i18n="nav_dashboard">Dashboard</a>
+    <a href="checkin.html" data-i18n="nav_checkin">Check-in Visitor</a>
+    <a href="materi.html" data-i18n="nav_materi">Materi Induction</a>
+    <a href="admin.html" class="aktif" data-nav="admin" data-i18n="nav_admin" hidden>Panel Admin</a>
+    <a href="laporan.html" data-nav="admin" data-i18n="nav_laporan" hidden>Laporan</a>
+    <a href="masuk.html" id="navMasuk" data-i18n="nav_masuk">Masuk</a>
+    <a href="#" id="keluar" data-i18n="nav_keluar" hidden>Keluar</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="adm_judul">Panel Admin HSSE</h1>
+      <p data-i18n="adm_sub">Kelola keperluan, petugas safety, kartu, blacklist, materi, pengguna, pengaturan, dan audit log.</p>
+    </div>
+    <div class="aksi"><span class="peran-badge" id="peranBadge"></span></div>
+  </div>
+
+  <div id="peringatan"></div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <section class="panel" id="panelIsi"></section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/app.js?v=8"></script>
+<script>
+var TABS = [
+  { id: 'keperluan',           label: 'Keperluan' },
+  { id: 'safety_officers',     label: 'Petugas Safety' },
+  { id: 'induction_materials', label: 'Materi Induction' },
+  { id: 'blacklist',           label: 'Blacklist' },
+  { id: 'kartu',               label: 'Nomor ID Card' },
+  { id: 'users',               label: 'Pengguna' },
+  { id: 'pengaturan',          label: 'Pengaturan' },
+  { id: 'audit',               label: 'Audit Log' }
+];
+
+/* definisi field per tabel (dipakai untuk render input) */
+var DEF = {
+  keperluan: [
+    { k: 'nama', t: 'text' }, { k: 'batas_menit', t: 'number' },
+    { k: 'field_tambahan', t: 'select', opsi: [['', '—'], ['kp', 'kp'], ['pekerjaan', 'pekerjaan'], ['keterangan', 'keterangan']] },
+    { k: 'masa_induction_bulan', t: 'number' },
+    { k: 'urutan', t: 'number' }, { k: 'aktif', t: 'select', opsi: [['1', 'aktif'], ['0', 'nonaktif']] }
+  ],
+  safety_officers: [
+    { k: 'nama', t: 'text' }, { k: 'nama_panggilan', t: 'text' },
+    { k: 'aktif', t: 'select', opsi: [['1', 'aktif'], ['0', 'nonaktif']] }
+  ],
+  induction_materials: [
+    { k: 'judul', t: 'text' },
+    { k: 'tipe', t: 'select', opsi: [['teks', 'teks'], ['tautan', 'tautan'], ['gambar', 'gambar']] },
+    { k: 'konten', t: 'textarea' }, { k: 'konten_url', t: 'text' },
+    { k: 'keperluan_target', t: 'ref', ref: 'keperluan' }, { k: 'area_target', t: 'ref', ref: 'areas' },
+    { k: 'versi', t: 'text' }, { k: 'aktif', t: 'select', opsi: [['1', 'aktif'], ['0', 'nonaktif']] }
+  ],
+  users: [
+    { k: 'nama', t: 'text' }, { k: 'username', t: 'text' },
+    { k: 'peran', t: 'select', opsi: [['security', 'security'], ['safety', 'safety'], ['admin', 'admin']] },
+    { k: 'email', t: 'text' },
+    { k: 'kata_sandi', t: 'password' },
+    { k: 'aktif', t: 'select', opsi: [['1', 'aktif'], ['0', 'nonaktif']] }
+  ]
+};
+
+var REF = { keperluan: [], areas: [] };
+var tabAktif = 'keperluan';
+
+var toastTimer;
+function toast(pesan) {
+  var t = document.getElementById('toast');
+  t.textContent = pesan; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+  });
+}
+
+function input(def, nilai, baru) {
+  var attrs = 'data-k="' + def.k + '"' + (baru ? ' data-baru="1"' : '');
+  if (def.t === 'select') {
+    return '<select ' + attrs + '>' + def.opsi.map(function (o) {
+      return '<option value="' + o[0] + '"' + (String(nilai) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join('') + '</select>';
+  }
+  if (def.t === 'ref') {
+    var daftar = REF[def.ref] || [];
+    return '<select ' + attrs + '><option value="">—</option>' + daftar.map(function (o) {
+      return '<option value="' + o.id + '"' + (String(nilai) === String(o.id) ? ' selected' : '') + '>' + esc(o.nama) + '</option>';
+    }).join('') + '</select>';
+  }
+  if (def.t === 'textarea') {
+    return '<textarea ' + attrs + ' rows="2">' + esc(nilai) + '</textarea>';
+  }
+  if (def.t === 'password') {
+    return '<input type="password" ' + attrs + ' value="" placeholder="kosongkan bila tetap" autocomplete="new-password">';
+  }
+  var type = def.t === 'number' ? 'number' : 'text';
+  return '<input type="' + type + '" ' + attrs + ' value="' + esc(nilai) + '"' +
+    (def.t === 'text' && def.k === 'nomor_wa' ? ' placeholder="628..."' : '') + '>';
+}
+
+function bacaBaris(tr, defs) {
+  var isi = {};
+  defs.forEach(function (d) {
+    var el = tr.querySelector('[data-k="' + d.k + '"]');
+    if (el) isi[d.k] = el.value;
+  });
+  return isi;
+}
+
+async function tampil(tab) {
+  tabAktif = tab;
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.classList.toggle('aktif', t.getAttribute('data-tab') === tab);
+  });
+  var panel = document.getElementById('panelIsi');
+  panel.innerHTML = '<div class="panel-body kosong">Memuat...</div>';
+  try {
+    if (tab === 'blacklist') return await tampilBlacklist(panel);
+    if (tab === 'kartu') return await tampilKartu(panel);
+    if (tab === 'pengaturan') return await tampilPengaturan(panel);
+    if (tab === 'audit') return await tampilAudit(panel);
+    return await tampilTabel(panel, tab);
+  } catch (e) {
+    panel.innerHTML = '<div class="panel-body"><div class="peringatan bahaya"><b>Gagal.</b> ' + esc(e.message) + '</div></div>';
+  }
+}
+
+async function tampilTabel(panel, tabel) {
+  var defs = DEF[tabel];
+  var h = await apiAdminLihat(tabel);
+  var baris = h.baris;
+
+  var kolom = defs.map(function (d) { return '<th>' + d.k + '</th>'; }).join('');
+  var body = baris.map(function (r) {
+    var sel = defs.map(function (d) {
+      return '<td>' + input(d, r[d.k], false) + '</td>';
+    }).join('');
+    return '<tr data-id="' + r.id + '">' + sel +
+      '<td><div class="aksi-baris">' +
+        '<button class="btn btn-kecil btn-utama" data-simpan="' + r.id + '">Simpan</button>' +
+        '<button class="btn btn-kecil btn-merah" data-hapus="' + r.id + '">Hapus</button>' +
+      '</div></td></tr>';
+  }).join('');
+
+  var baru = defs.map(function (d) { return '<td>' + input(d, '', true) + '</td>'; }).join('');
+
+  panel.innerHTML =
+    '<div class="panel-head"><h2>' + tabel + '</h2><div class="alat sub">' + baris.length + ' baris</div></div>' +
+    '<div class="tabel-scroll"><table class="tabel-kecil"><thead><tr>' + kolom + '<th>Aksi</th></tr></thead><tbody>' + body + '</tbody>' +
+    '<tfoot><tr data-id="0">' + baru + '<td><button class="btn btn-kecil btn-utama" id="tambah">Tambah</button></td></tr></tfoot></table></div>';
+
+  panel.querySelectorAll('[data-simpan]').forEach(function (b) {
+    b.onclick = async function () {
+      var tr = b.closest('tr');
+      try {
+        await apiAdminSimpan(tabel, Number(b.getAttribute('data-simpan')), bacaBaris(tr, defs));
+        toast('Tersimpan.'); await tampil(tabel);
+      } catch (e) { toast(e.message); }
+    };
+  });
+  panel.querySelectorAll('[data-hapus]').forEach(function (b) {
+    b.onclick = async function () {
+      if (!confirm('Hapus baris ini?')) return;
+      try {
+        await apiAdminHapus(tabel, Number(b.getAttribute('data-hapus')));
+        toast('Terhapus.'); await tampil(tabel);
+      } catch (e) { toast(e.message); }
+    };
+  });
+  var tb = document.getElementById('tambah');
+  if (tb) tb.onclick = async function () {
+    try {
+      await apiAdminSimpan(tabel, 0, bacaBaris(tb.closest('tr'), defs));
+      toast('Ditambahkan.'); await tampil(tabel);
+    } catch (e) { toast(e.message); }
+  };
+}
+
+async function tampilBlacklist(panel) {
+  var h = await apiBlacklist();
+  panel.innerHTML =
+    '<div class="panel-head"><h2>Blacklist NIK</h2><div class="alat sub">' + h.baris.length + ' NIK</div></div>' +
+    '<div class="tabel-scroll"><table class="tabel-kecil"><thead><tr><th>NIK</th><th>Alasan</th><th>Dibuat</th><th>Aksi</th></tr></thead><tbody>' +
+    h.baris.map(function (b) {
+      return '<tr><td>' + esc(b.nik) + '</td><td>' + esc(b.alasan) + '</td><td>' + esc(b.dibuat_pada) + '</td>' +
+        '<td><button class="btn btn-kecil btn-merah" data-hapus-bl="' + b.id + '">Hapus</button></td></tr>';
+    }).join('') + '</tbody><tfoot><tr><td><input id="blNik" maxlength="16" inputmode="numeric" placeholder="16 digit"></td>' +
+    '<td><input id="blAlasan" placeholder="Alasan"></td><td></td>' +
+    '<td><button class="btn btn-kecil btn-utama" id="blTambah">Tambah</button></td></tr></tfoot></table></div>';
+
+  panel.querySelectorAll('[data-hapus-bl]').forEach(function (b) {
+    b.onclick = async function () {
+      if (!confirm('Hapus NIK dari blacklist?')) return;
+      try { await apiBlacklistHapus(Number(b.getAttribute('data-hapus-bl'))); toast('Terhapus.'); await tampil('blacklist'); }
+      catch (e) { toast(e.message); }
+    };
+  });
+  document.getElementById('blTambah').onclick = async function () {
+    try {
+      await apiBlacklistSimpan(document.getElementById('blNik').value.trim(), document.getElementById('blAlasan').value.trim());
+      toast('NIK ditambahkan ke blacklist.'); await tampil('blacklist');
+    } catch (e) { toast(e.message); }
+  };
+}
+
+async function tampilKartu(panel) {
+  var d = await api('data', null, 'GET');
+  panel.innerHTML =
+    '<div class="panel-head"><h2>Nomor ID Card</h2><div class="alat sub">Klik nomor: tandai tersedia / hilang</div></div>' +
+    '<div class="panel-body"><div class="daftar-kartu">' + d.kartu.map(function (k) {
+      return '<button type="button" class="kartu-kecil ' + k.status + '" data-kartu="' + k.nomor + '" data-status="' + k.status + '" title="' + k.status + '">' + k.nomor + '</button>';
+    }).join('') + '</div></div>';
+  panel.querySelectorAll('[data-kartu]').forEach(function (b) {
+    b.onclick = async function () {
+      var status = b.getAttribute('data-status');
+      var target = status === 'hilang' ? 'tersedia' : 'hilang';
+      if (!confirm('Tandai kartu ' + b.getAttribute('data-kartu') + ' sebagai ' + target + '?')) return;
+      try { await apiKartuStatus(b.getAttribute('data-kartu'), target); toast('Kartu diperbarui.'); await tampil('kartu'); }
+      catch (e) { toast(e.message); }
+    };
+  });
+}
+
+async function tampilPengaturan(panel) {
+  var d = await api('data', null, 'GET');
+  var p = d.pengaturan;
+  panel.innerHTML =
+    '<div class="panel-head"><h2>Pengaturan</h2></div>' +
+    '<div class="panel-body form-grid">' +
+      '<div class="field"><label>Nama situs</label><input id="setNama" value="' + esc(p.nama_situs) + '"></div>' +
+      '<div class="field"><label>Kode harian gerbang</label><input id="setKode" class="kode" value="' + esc(p.kode_harian) + '"><span class="petunjuk">Ditampilkan di dashboard security. Tidak diminta lagi saat check-in.</span></div>' +
+      '<div class="field"><label>Jam tutup harian</label><input id="setTutup" type="time" value="' + esc(p.jam_tutup_harian) + '"><span class="petunjuk">Setelah jam ini, visitor yang masih di dalam masuk daftar perlu ditindaklanjuti.</span></div>' +
+    '</div>' +
+    '<div class="form-kaki"><button class="btn btn-utama" id="setSimpan">Simpan Pengaturan</button></div>';
+  document.getElementById('setSimpan').onclick = async function () {
+    try {
+      await apiPengaturanSimpan('nama_situs', document.getElementById('setNama').value.trim());
+      await apiPengaturanSimpan('kode_harian', document.getElementById('setKode').value.trim());
+      await apiPengaturanSimpan('jam_tutup_harian', document.getElementById('setTutup').value);
+      toast('Pengaturan tersimpan.');
+    } catch (e) { toast(e.message); }
+  };
+}
+
+async function tampilAudit(panel) {
+  var h = await apiAudit();
+  panel.innerHTML =
+    '<div class="panel-head"><h2>Audit Log</h2><div class="alat sub">200 aksi terakhir</div></div>' +
+    '<div class="tabel-scroll"><table class="tabel-kecil"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Peran</th><th>Aksi</th><th>Objek</th><th>Detail</th><th>IP</th></tr></thead><tbody>' +
+    h.baris.map(function (b) {
+      return '<tr><td>' + esc(b.waktu) + '</td><td>' + esc(b.pelaku) + '</td><td>' + esc(b.peran) + '</td>' +
+        '<td>' + esc(b.aksi) + '</td><td>' + esc(b.objek) + '</td><td>' + esc(b.detail) + '</td><td>' + esc(b.ip) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+document.getElementById('tabs').innerHTML = TABS.map(function (t) {
+  return '<button type="button" class="tab" data-tab="' + t.id + '">' + t.label + '</button>';
+}).join('');
+document.getElementById('tabs').addEventListener('click', function (e) {
+  var t = e.target.closest('[data-tab]');
+  if (t) tampil(t.getAttribute('data-tab'));
+});
+
+document.addEventListener('preferensi', function () {
+  if (STATE.pengguna) tampil(tabAktif);
+});
+
+(async function mulai() {
+  pasangPreferensi();
+  try {
+    var s = await apiSaya();
+    if (!s.masuk) return (window.location.href = 'masuk.html?v=8');
+    if (s.pengguna.peran !== 'admin') return (window.location.href = 'index.html?v=8');
+    STATE.pengguna = s.pengguna;
+    document.getElementById('peranBadge').textContent = s.pengguna.nama + ' · ' + s.pengguna.peran;
+    // muat referensi untuk dropdown + data umum
+    var d = await muatData();
+    REF.keperluan = d.keperluan;
+    REF.areas = d.areas;
+    await tampil('keperluan');
+  } catch (e) {
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Gagal memuat.</b> ' + esc(e.message) + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

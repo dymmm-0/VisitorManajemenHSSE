@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Security — Visitor Management HSSE</title>
+<link rel="stylesheet" href="assets/style.css?v=8">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div>Visitor Management<small data-i18n="brand_sub">Sistem Digital HSSE / Security</small></div>
+  </div>
+  <button type="button" class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navMenu">☰</button>
+  <nav id="navMenu">
+    <a href="index.html" class="aktif" data-nav="internal" hidden data-i18n="nav_dashboard">Dashboard</a>
+    <a href="checkin.html" data-i18n="nav_checkin">Check-in Visitor</a>
+    <a href="materi.html" data-i18n="nav_materi">Materi Induction</a>
+    <a href="admin.html" data-nav="admin" data-i18n="nav_admin" hidden>Panel Admin</a>
+    <a href="laporan.html" data-nav="admin" data-i18n="nav_laporan" hidden>Laporan</a>
+    <a href="masuk.html" id="navMasuk" data-i18n="nav_masuk">Masuk</a>
+    <a href="#" id="keluar" data-i18n="nav_keluar" hidden>Keluar</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <div>
+      <h1 data-i18n="dash_judul">Dashboard Security</h1>
+      <p data-i18n="dash_sub">Pemantauan visitor di area perusahaan — otomatis diperbarui tiap 10 detik.</p>
+    </div>
+    <div class="aksi" style="display:flex;gap:8px;align-items:center">
+      <div class="jam-sekarang" style="margin-left:0">
+        <div class="waktu" id="jamSekarang">--:--:--</div>
+        <div class="tanggal" id="tanggalSekarang">Gerbang Utama</div>
+      </div>
+      <button class="btn" id="muster" data-i18n="dash_muster">Mode darurat / daftar muster</button>
+      <a class="btn btn-utama" href="checkin.html" data-i18n="dash_tombol_checkin"> Check-in Visitor</a>
+    </div>
+  </div>
+
+  <div id="peringatan"></div>
+
+  <section class="hero" id="hero"></section>
+
+  <section class="kartu-grid dua" id="kartu"></section>
+
+  <section class="panel" id="panelTindak" hidden>
+    <div class="panel-head">
+      <h2>Perlu Ditindaklanjuti</h2>
+      <div class="alat sub" id="ringkasTindak"></div>
+    </div>
+    <div class="panel-body" id="tindakList"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="dash_didalam">Visitor Di Dalam Area</h2>
+      <div class="alat">
+        <span class="sub" id="kodeHarian"></span>
+        <input type="search" id="cari" data-i18n-ph="dash_cari_ph" placeholder="Cari nama, instansi, atau nomor ID card..." aria-label="Cari visitor">
+      </div>
+    </div>
+    <div class="panel-body" style="padding-bottom:0">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="tabel-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th data-i18n="kolom_nama">Nama</th><th data-i18n="kolom_masuk">Masuk</th>
+            <th data-i18n="kolom_durasi">Durasi</th><th data-i18n="kolom_induction">Status Induction</th><th data-i18n="kolom_kartu">No. ID Card</th><th data-i18n="kolom_aksi">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="tabel"></tbody>
+      </table>
+    </div>
+    <div id="tabelKosong" class="kosong" hidden>Tidak ada visitor yang cocok dengan pencarian / filter.</div>
+    <div class="catatan" data-i18n="dash_catatan">Durasi oranye = melebihi batas waktu kunjungan. Nomor ID card ditukar dengan KTP oleh security. Nama petugas induction yang tidak dikenali menjadi status Perlu dicek dan ditindaklanjuti tim safety.</div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="dash_daftar_kartu">Status ID Card</h2>
+      <div class="alat"><span class="sub" id="ringkasKartu"></span></div>
+    </div>
+    <div class="panel-body">
+      <div class="sub">Nomor ID card 01–60. Kartu dipakai selama visitor berstatus Di dalam.</div>
+      <div class="daftar-kartu" id="daftarKartu"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panelDitolak" hidden>
+    <div class="panel-head"><h2 data-i18n="dash_ditolak">Percobaan Check-in Ditolak</h2></div>
+    <div class="panel-body"><ul class="riwayat" id="ditolak"></ul></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2 data-i18n="dash_baru_keluar">Baru Keluar</h2></div>
+    <div class="panel-body"><ul class="riwayat" id="riwayat"></ul></div>
+  </section>
+</main>
+
+<div class="lapisan" id="lapisan" hidden>
+  <div class="modal kiri" id="modalIsi"></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="assets/app.js?v=8"></script>
+<script>
+var cari = document.getElementById('cari');
+var lapisan = document.getElementById('lapisan');
+var modalIsi = document.getElementById('modalIsi');
+var filterTerpilih = 'Semua';
+
+var toastTimer;
+function toast(pesan) {
+  var t = document.getElementById('toast');
+  t.textContent = pesan; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+}
+
+function perbaruiJam() {
+  var d = new Date();
+  document.getElementById('jamSekarang').textContent = d.toLocaleTimeString('id-ID');
+  document.getElementById('tanggalSekarang').textContent =
+    d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+    ' · Gerbang Utama';
+}
+
+function pasangChips() {
+  var daftar = ['Semua'].concat(STATE.keperluan.map(function (k) { return k.nama; }));
+  document.getElementById('chips').innerHTML = daftar.map(function (k) {
+    return '<button type="button" class="chip" data-filter="' + k + '">' + k + '</button>';
+  }).join('');
+}
+
+/* Bab 9: visitor yang melewati jam tutup masih di dalam = perlu ditindaklanjuti */
+function lewatJamTutup(v) {
+  if (!diDalam(v)) return false;
+  var tutup = (STATE.pengaturan && STATE.pengaturan.jam_tutup_harian) || '18:00';
+  var sekarang = new Date();
+  var hhmm = String(sekarang.getHours()).padStart(2, '0') + ':' + String(sekarang.getMinutes()).padStart(2, '0');
+  return hhmm >= tutup;
+}
+
+function tampilkan() {
+  var data = STATE.visitors;
+  var pengguna = STATE.pengguna || {};
+  var bolehSecurity = ['security', 'admin'].indexOf(pengguna.peran) > -1;
+  var bolehSafety = ['safety', 'admin'].indexOf(pengguna.peran) > -1;
+
+  // 1. kartu ringkasan
+  var r = ringkasan(data);
+  document.getElementById('hero').innerHTML =
+    '<div class="angka">' + r.diDalam + '</div>' +
+    '<div class="ket" data-i18n="dash_hero_ket">' + T('dash_hero_ket') + '</div>';
+  var kartu = [
+    { label: T('kartu_belum_ind'), angka: r.perluInduction, waspada: r.perluInduction > 0 },
+    { label: T('kartu_keluar'), angka: r.keluarHariIni, waspada: false }
+  ];
+  document.getElementById('kartu').innerHTML = kartu.map(function (k) {
+    return '<div class="kartu' + (k.waspada ? ' waspada' : '') + '">' +
+      '<div class="angka">' + k.angka + '</div><div class="label" style="text-transform:none;letter-spacing:0">' + k.label + '</div></div>';
+  }).join('');
+  document.querySelectorAll('.chip').forEach(function (c) {
+    c.classList.toggle('aktif', c.getAttribute('data-filter') === filterTerpilih);
+  });
+
+  // 2. peringatan
+  var kk = ringkasKartu(), pesan = [];
+  if (kk.tersedia === 0) pesan.push('<div class="peringatan bahaya"><b>Kartu habis.</b> Tidak ada nomor ID card tersedia untuk check-in berikutnya.</div>');
+  var belumKembali = data.filter(function (v) { return diDalam(v) && v.card_perlu_dicek; });
+  if (belumKembali.length) {
+    pesan.push('<div class="peringatan">Ganti nomor: ' + belumKembali.map(function (v) {
+      return v.nama + ' (' + v.card_perlu_dicek + ')';
+    }).join(', ') + ' &mdash; perlu dicek di rak.</div>');
+  }
+  document.getElementById('peringatan').innerHTML = pesan.join('');
+
+  // 3. kode harian untuk poster gerbang (Bab 7.1)
+  document.getElementById('kodeHarian').textContent =
+    STATE.pengaturan.kode_harian ? T('dash_kode_harian') + ': ' + STATE.pengaturan.kode_harian : '';
+
+  // 4. panel perlu ditindaklanjuti
+  var tindak = data.filter(function (v) {
+    return diDalam(v) && (v.induction_status === 'Perlu dicek' || lewatBatas(v) || lewatJamTutup(v));
+  });
+  var panelTindak = document.getElementById('panelTindak');
+  panelTindak.hidden = tindak.length === 0;
+  if (tindak.length) {
+    document.getElementById('ringkasTindak').textContent = tindak.length + ' visitor';
+    document.getElementById('tindakList').innerHTML = tindak.map(function (v) {
+      var sebab = [];
+      if (v.induction_status === 'Perlu dicek') sebab.push('induction perlu dicek');
+      if (lewatBatas(v)) sebab.push('melebihi batas waktu');
+      if (lewatJamTutup(v)) sebab.push('belum keluar setelah jam tutup');
+      return '<div class="baris" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)">' +
+        '<span style="flex:1 1 220px"><b>' + v.nama + '</b> <span class="sub">· ' + v.asal + ' · card ' + v.card + '</span></span>' +
+        '<span class="sub" style="flex:1 1 180px">' + sebab.join(' · ') + '</span>' +
+        (v.induction_status === 'Perlu dicek' && bolehSafety ? '<button class="btn btn-kecil btn-utama" data-tindak="' + v.id + '">' + T('btn_tindak') + '</button>' : '') +
+        (bolehSecurity ? '<button class="btn btn-kecil btn-merah" data-out="' + v.id + '">' + T('btn_checkout') + '</button>' : '') +
+      '</div>';
+    }).join('');
+  } else {
+    document.getElementById('tindakList').innerHTML = '';
+  }
+
+  // 5. tabel
+  var q = cari.value.trim().toLowerCase();
+  var f = filterTerpilih === 'Semua' ? '' : filterTerpilih;
+  var hasil = data.filter(function (v) {
+    var cocokQ = !q || [v.nama, v.card, v.asal, v.nik].join(' ').toLowerCase().indexOf(q) > -1;
+    var cocokF = !f || v.keperluan === f;
+    return cocokQ && cocokF;
+  }).sort(function (a, b) {
+    if (diDalam(a) !== diDalam(b)) return diDalam(a) ? -1 : 1;
+    return new Date(b.jam_masuk.replace(' ', 'T')) - new Date(a.jam_masuk.replace(' ', 'T'));
+  });
+
+  document.getElementById('tabel').innerHTML = hasil.map(function (v) {
+    var di = diDalam(v);
+    var badgeDurasi = lewatBatas(v) ? ' <span class="badge oranye">Melebihi waktu</span>' : '';
+    var perinduction = v.induction_petugas && v.induction_status !== 'Belum'
+      ? '<div class="sub">Petugas: ' + (v.induction_status === 'Perlu dicek' ? '"' + v.induction_petugas + '"' : v.induction_petugas) + '</div>'
+      : '';
+    var aksi;
+    if (di) {
+      aksi = '<div class="aksi-sel">';
+      if (bolehSecurity) aksi += '<button class="btn btn-kecil btn-merah" data-out="' + v.id + '">' + T('btn_checkout') + '</button>';
+      if (bolehSecurity) aksi += '<button class="btn btn-kecil" data-ganti="' + v.id + '">' + T('btn_ganti') + '</button>';
+      if (v.induction_status === 'Belum') aksi += '<button class="btn btn-kecil" data-induction="' + v.id + '">' + T('btn_induction') + '</button>';
+      if (v.induction_status === 'Perlu dicek' && bolehSafety) aksi += '<button class="btn btn-kecil btn-utama" data-tindak="' + v.id + '">' + T('btn_tindak') + '</button>';
+      aksi += '</div>';
+    } else {
+      aksi = '<span class="badge abu">Keluar ' + jam(v.jam_keluar) + '</span>';
+    }
+    return '<tr>' +
+      '<td><div class="nama-sel">' + v.nama + '</div><div class="sub">' + v.asal + ' &middot; ' + v.keperluan +
+        (v.keperluan_detail ? ' (' + v.keperluan_detail + ')' : '') + ' &middot; NIK ' + v.nik + '</div></td>' +
+      '<td>' + jam(v.jam_masuk) + '</td>' +
+      '<td>' + durasiTeks(menit(v)) + '<div class="sub">batas ' + durasiTeks(batasMenit(v)) + '</div>' + badgeDurasi + '</td>' +
+      '<td><span class="badge ' + kelasInduction(v) + '">' + inductionTeks(v) + '</span>' + perinduction + '</td>' +
+      '<td>' + v.card + '</td>' +
+      '<td>' + aksi + '</td>' +
+    '</tr>';
+  }).join('');
+  document.getElementById('tabelKosong').hidden = hasil.length > 0;
+
+  // 6. kartu
+  document.getElementById('ringkasKartu').textContent =
+    kk.tersedia + ' tersedia · ' + kk.dipakai + ' dipakai · ' + kk.hilang + ' hilang';
+  document.getElementById('daftarKartu').innerHTML = STATE.kartu.map(function (k) {
+    return '<div class="kartu-kecil ' + k.status + '" title="' + k.status + '">' + k.nomor + '</div>';
+  }).join('');
+
+  // 8. percobaan ditolak (Bab 9)
+  var pd = document.getElementById('panelDitolak');
+  pd.hidden = !(STATE.ditolak && STATE.ditolak.length);
+  if (!pd.hidden) {
+    document.getElementById('ditolak').innerHTML = STATE.ditolak.map(function (d) {
+      return '<li><span class="dot" style="background:var(--merah)"></span><span>' + d.detail +
+        '</span><span class="waktu">' + tanggal(d.waktu) + ' ' + jam(d.waktu) + '</span></li>';
+    }).join('');
+  }
+
+  // 9. riwayat keluar
+  var keluar = data.filter(function (v) { return v.jam_keluar; })
+    .sort(function (a, b) { return new Date(b.jam_keluar.replace(' ', 'T')) - new Date(a.jam_keluar.replace(' ', 'T')); })
+    .slice(0, 6);
+  document.getElementById('riwayat').innerHTML = keluar.length
+    ? keluar.map(function (v) {
+        var lama = hariSama(v.jam_keluar) ? jam(v.jam_keluar) : tanggal(v.jam_keluar) + ' ' + jam(v.jam_keluar);
+        return '<li><span class="dot"></span><span><b>' + v.nama + '</b><div class="sub">' + v.asal +
+          ' &middot; ID ' + v.card + '</div></span><span class="waktu">' + lama + '</span></li>';
+      }).join('')
+    : '<li class="kosong">Belum ada visitor yang keluar.</li>';
+}
+
+/* ---- modal umum ---- */
+function tutupModal() { lapisan.hidden = true; modalIsi.innerHTML = ''; modalIsi.className = 'modal kiri'; }
+lapisan.addEventListener('click', function (e) { if (e.target === lapisan) tutupModal(); });
+
+function modalInduction(v) {
+  modalIsi.className = 'modal kiri';
+  modalIsi.innerHTML =
+    '<h2>Konfirmasi Safety Induction</h2>' +
+    '<p class="sub">Bab 7.4 — visitor mengetik nama petugas safety yang memberi induction. Nama dicocokkan secara longgar.</p>' +
+    '<ul class="ringkas"><li>' + v.nama + ' · ' + v.keperluan + '</li></ul>' +
+    '<div class="field"><label for="petugas">Nama petugas safety</label>' +
+    '<input id="petugas" placeholder="Contoh: Pak Budi / Rina Wati"></div>' +
+    '<div class="aksi"><button type="button" class="btn" id="batal">Batal</button>' +
+    '<button type="button" class="btn btn-utama" id="simpan">Simpan Konfirmasi</button></div>';
+  lapisan.hidden = false;
+  document.getElementById('petugas').focus();
+  document.getElementById('batal').onclick = tutupModal;
+  document.getElementById('simpan').onclick = async function () {
+    var nama = document.getElementById('petugas').value.trim();
+    if (!nama) { document.getElementById('petugas').focus(); return; }
+    try {
+      var h = await apiInduction(v.id, nama);
+      tutupModal();
+      toast(h.cocok
+        ? 'Induction selesai — petugas dikenali: ' + h.petugas_dikenali
+        : 'Nama petugas tidak dikenali — status Perlu dicek, tim safety menindaklanjuti.');
+      await segarkan();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+function modalGantiNomor(v) {
+  var baru = kartuTersedia();
+  modalIsi.className = 'modal kiri';
+  modalIsi.innerHTML =
+    '<h2>Ganti Nomor ID Card</h2>' +
+    '<p class="sub">Bab 7.3 — dipakai bila kartu bernomor ' + v.card + ' tidak ada atau salah di rak.</p>' +
+    '<ul class="ringkas"><li>' + v.nama + ' · kartu saat ini <b>' + v.card + '</b></li>' +
+    '<li>Nomor pengganti: <b>' + (baru ? baru.nomor : '— tidak tersedia —') + '</b></li></ul>' +
+    '<label class="cek"><input type="checkbox" id="hilang"><span>Kartu ' + v.card + ' hilang (nomor tidak dipakai lagi sampai dipulihkan admin).</span></label>' +
+    '<div class="aksi"><button type="button" class="btn" id="batal">Batal</button>' +
+    '<button type="button" class="btn btn-utama" id="simpan"' + (baru ? '' : ' disabled') + '>Ganti Nomor</button></div>';
+  lapisan.hidden = false;
+  document.getElementById('batal').onclick = tutupModal;
+  document.getElementById('simpan').onclick = async function () {
+    var hilang = document.getElementById('hilang').checked;
+    try {
+      var h = await apiGantiNomor(v.id, hilang);
+      tutupModal();
+      toast('Nomor diganti: ' + h.nomor_lama + ' → ' + h.visitor.id_card + '. Nomor lama ditandai perlu dicek.');
+      await segarkan();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+function modalTindakLanjut(v) {
+  modalIsi.className = 'modal kiri';
+  modalIsi.innerHTML =
+    '<h2>Tindak Lanjut Induction</h2>' +
+    '<p class="sub">Bab 7.4 — tim safety menyatakan visitor sudah menerima induction meski nama petugas tidak dikenali sistem.</p>' +
+    '<ul class="ringkas"><li>' + v.nama + ' · ' + v.keperluan + '</li><li>Nama diketik visitor: <b>' + (v.induction_petugas || '—') + '</b></li></ul>' +
+    '<div class="field"><label for="catatan">Catatan tindak lanjut (opsional)</label><input id="catatan" placeholder="Contoh: sudah diinduksi ulang oleh Rina"></div>' +
+    '<div class="aksi"><button type="button" class="btn" id="batal">Batal</button>' +
+    '<button type="button" class="btn btn-utama" id="simpan">Tandai Selesai</button></div>';
+  lapisan.hidden = false;
+  document.getElementById('batal').onclick = tutupModal;
+  document.getElementById('simpan').onclick = async function () {
+    try {
+      await apiTindakLanjut(v.id, document.getElementById('catatan').value.trim());
+      tutupModal();
+      toast('Tindak lanjut dicatat — status induction menjadi Selesai.');
+      await segarkan();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+/* ---- Bab 7.5: daftar muster + mode darurat (cetak/PDF) ---- */
+async function bukaMuster() {
+  modalIsi.className = 'modal lebar';
+  modalIsi.innerHTML = '<h2>Memuat daftar muster...</h2>';
+  lapisan.hidden = false;
+  try {
+    var h = await apiMuster();
+    modalIsi.innerHTML =
+      '<div class="muster-head"><div><h2>Daftar Muster &mdash; Mode Darurat</h2>' +
+        '<p class="sub">Semua visitor berstatus <b>Di dalam</b> saat ini. Cocokkan dengan titik kumpul. ' +
+        'Dicetak: ' + h.dicetak_pada + '</p></div></div>' +
+      '<div class="tabel-scroll"><table class="tabel-kecil"><thead><tr>' +
+        '<th>Nama</th><th>Keperluan</th><th>Card</th><th>Masuk</th><th>Induction</th>' +
+      '</tr></thead><tbody>' +
+      (h.daftar.length ? h.daftar.map(function (v) {
+        return '<tr><td>' + v.nama + '<div class="sub">NIK ' + v.nik + '</div></td><td>' + v.keperluan + '</td>' +
+          '<td>' + v.card + '</td>' +
+          '<td>' + jam(v.jam_masuk) + '</td><td>' + v.induction_status + '</td></tr>';
+      }).join('') : '<tr><td colspan="5" class="kosong">Tidak ada visitor di dalam area.</td></tr>') +
+      '</tbody></table></div>' +
+      '<div class="aksi" style="margin-top:16px">' +
+        '<button type="button" class="btn" id="batal">Tutup</button>' +
+        '<button type="button" class="btn btn-utama" id="cetak">Cetak / Simpan PDF</button>' +
+      '</div>';
+    document.getElementById('batal').onclick = tutupModal;
+    document.getElementById('cetak').onclick = function () {
+      document.body.classList.add('print-muster');
+      window.print();
+      setTimeout(function () { document.body.classList.remove('print-muster'); }, 500);
+    };
+  } catch (e) {
+    modalIsi.innerHTML = '<h2>Gagal</h2><p class="sub">' + e.message + '</p>' +
+      '<div class="aksi"><button class="btn" id="batal">Tutup</button></div>';
+    document.getElementById('batal').onclick = tutupModal;
+  }
+}
+
+/* ---- aksi ---- */
+document.getElementById('tabel').addEventListener('click', async function (e) {
+  await tanganiAksi(e);
+});
+document.getElementById('tindakList').addEventListener('click', async function (e) {
+  await tanganiAksi(e);
+});
+
+async function tanganiAksi(e) {
+  var t = e.target.closest('[data-out],[data-ganti],[data-induction],[data-tindak]');
+  if (!t || t.disabled) return;
+
+  // Revisi C: check-out satu klik — tombol langsung dinonaktifkan supaya tidak diproses dua kali.
+  if (t.hasAttribute('data-out')) {
+    t.disabled = true;
+    try {
+      var h = await apiCheckout(t.getAttribute('data-out'));
+      toast('Check-out berhasil: ' + h.visitor.nama + ' — status Checked Out, kartu ' + h.visitor.id_card + ' kembali ke rak.');
+      await segarkan();
+    } catch (err) {
+      t.disabled = false;
+      toast(err.message);
+    }
+    return;
+  }
+
+  try {
+    if (t.hasAttribute('data-ganti')) {
+      modalGantiNomor(STATE.visitors.find(function (x) { return x.id === t.getAttribute('data-ganti'); }));
+    } else if (t.hasAttribute('data-tindak')) {
+      modalTindakLanjut(STATE.visitors.find(function (x) { return x.id === t.getAttribute('data-tindak'); }));
+    } else {
+      modalInduction(STATE.visitors.find(function (x) { return x.id === t.getAttribute('data-induction'); }));
+    }
+  } catch (err) { toast(err.message); }
+}
+
+document.getElementById('chips').addEventListener('click', function (e) {
+  var c = e.target.closest('[data-filter]');
+  if (!c) return;
+  filterTerpilih = c.getAttribute('data-filter');
+  tampilkan();
+});
+cari.addEventListener('input', tampilkan);
+document.getElementById('muster').onclick = bukaMuster;
+document.addEventListener('preferensi', function () { if (STATE.pengguna) tampilkan(); });
+
+async function segarkan() {
+  try {
+    await muatData();
+    tampilkan();
+  } catch (e) {
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Tidak dapat memuat data.</b> ' + e.message + '</div>';
+  }
+}
+
+(async function mulai() {
+  perbaruiJam();
+  setInterval(perbaruiJam, 1000);
+  pasangPreferensi();
+  try {
+    var s = await apiSaya();
+    if (!s.masuk) return (window.location.href = 'masuk.html?v=8');
+    STATE.pengguna = s.pengguna;
+    await segarkan();
+    pasangChips();
+    tampilkan();
+    // Bab 7.5: dashboard menampilkan perubahan dalam 10 detik
+    setInterval(function () { if (!lapisan.hidden) return; segarkan(); }, 10000);
+  } catch (e) {
+    document.getElementById('peringatan').innerHTML =
+      '<div class="peringatan bahaya"><b>Gagal memuat.</b> ' + e.message + '</div>';
+  }
+})();
+</script>
+</body>
+</html>
